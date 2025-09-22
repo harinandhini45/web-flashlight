@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Web Flashlight</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .light-on {
+            color: #f59e0b;
+        }
+        .light-off {
+            color: #4b5563;
+        }
+        /* Custom CSS for a slight bulb glow effect */
+        .light-on-glow {
+            filter: drop-shadow(0 0 20px #f59e0b);
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 flex items-center justify-center min-h-screen p-4">
+    <div class="bg-gray-800 p-8 rounded-3xl shadow-2xl max-w-md w-full text-center">
+        <h1 class="text-3xl font-extrabold mb-6">Web Flashlight</h1>
+
+        <!-- Flashlight icon container -->
+        <div id="icon-container" class="text-9xl mb-6 transition-all duration-300 transform scale-100 light-off">
+            💡
+        </div>
+
+        <!-- Status message area -->
+        <p id="status-message" class="text-sm font-medium text-gray-400 mb-8">Tap the button to turn on the flashlight.</p>
+
+        <!-- Toggle button -->
+        <button id="toggle-button"
+            class="bg-yellow-500 hover:bg-yellow-600 text-gray-900 font-bold py-3 px-8 rounded-full transition duration-300 focus:outline-none focus:ring-4 focus:ring-yellow-500 focus:ring-opacity-50">
+            Turn On Flashlight
+        </button>
+    </div>
+
+    <script>
+        // Use an immediately invoked function expression to avoid polluting the global scope
+        (function() {
+            let stream = null;
+            let videoTrack = null;
+            let isTorchOn = false;
+
+            // DOM elements
+            const toggleButton = document.getElementById('toggle-button');
+            const statusMessage = document.getElementById('status-message');
+            const iconContainer = document.getElementById('icon-container');
+
+            // Set up a loading indicator function
+            const showLoading = (isLoading) => {
+                if (isLoading) {
+                    toggleButton.textContent = 'Loading...';
+                    toggleButton.disabled = true;
+                    statusMessage.textContent = 'Requesting camera access...';
+                } else {
+                    toggleButton.disabled = false;
+                }
+            };
+
+            const toggleFlashlight = async () => {
+                showLoading(true);
+
+                if (isTorchOn) {
+                    // Turn off the flashlight
+                    if (videoTrack) {
+                        await videoTrack.applyConstraints({ advanced: [{ torch: false }] });
+                        isTorchOn = false;
+                        updateUI();
+                        // Clean up the stream to release the camera
+                        if (stream) {
+                            stream.getTracks().forEach(track => track.stop());
+                            stream = null;
+                            videoTrack = null;
+                        }
+                    }
+                    showLoading(false);
+                    return;
+                }
+
+                // Turn on the flashlight
+                try {
+                    // Request access to the back-facing camera
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        video: {
+                            facingMode: 'environment'
+                        }
+                    });
+
+                    videoTrack = stream.getVideoTracks()[0];
+                    const capabilities = videoTrack.getCapabilities();
+
+                    if (!capabilities.torch) {
+                        statusMessage.textContent = 'Your device does not support the flashlight feature.';
+                        // Clean up the stream
+                        stream.getTracks().forEach(track => track.stop());
+                        showLoading(false);
+                        return;
+                    }
+
+                    // Turn on the torch
+                    await videoTrack.applyConstraints({
+                        advanced: [{
+                            torch: true
+                        }]
+                    });
+
+                    isTorchOn = true;
+                    updateUI();
+                } catch (err) {
+                    console.error('Error accessing camera:', err);
+                    if (err.name === 'NotAllowedError') {
+                        statusMessage.textContent = 'Camera permission was denied. Please allow camera access in your browser settings.';
+                    } else if (err.name === 'NotFoundError') {
+                        statusMessage.textContent = 'No camera found on this device.';
+                    } else {
+                        statusMessage.textContent = `An error occurred: ${err.message}`;
+                    }
+                    // Clean up the stream if it was partially created
+                    if (stream) {
+                        stream.getTracks().forEach(track => track.stop());
+                    }
+                } finally {
+                    showLoading(false);
+                }
+            };
+
+            const updateUI = () => {
+                if (isTorchOn) {
+                    toggleButton.textContent = 'Turn Off Flashlight';
+                    statusMessage.textContent = 'Flashlight is on.';
+                    iconContainer.classList.remove('light-off');
+                    iconContainer.classList.add('light-on', 'light-on-glow');
+                } else {
+                    toggleButton.textContent = 'Turn On Flashlight';
+                    statusMessage.textContent = 'Flashlight is off.';
+                    iconContainer.classList.remove('light-on', 'light-on-glow');
+                    iconContainer.classList.add('light-off');
+                }
+            };
+
+            // Event listener for the button
+            toggleButton.addEventListener('click', toggleFlashlight);
+
+            // Add a cleanup event to handle page navigation or close
+            window.addEventListener('beforeunload', () => {
+                if (stream) {
+                    stream.getTracks().forEach(track => track.stop());
+                }
+            });
+
+        })();
+    </script>
+</body>
+</html>
